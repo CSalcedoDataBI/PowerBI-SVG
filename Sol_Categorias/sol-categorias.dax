@@ -1,0 +1,201 @@
+-- SVG measures for Power BI: set the data category to Image URL and show one in an Image visual (Format > Image > Select from data).
+-- Uses the Contoso-Retail master: DimDate and DimProduct columns, [Total Sales] and [Sales PY].
+-- The ES twin is the same drawing with Spanish text and numbers formatted for es-CO; SVG attributes always use en-US.
+
+SVG Category Sunburst =
+-- Category sunburst: inner ring = categories, outer ring = their subcategories, both clockwise from 12 o'clock,
+-- largest first; angle proportional to sales. Responds to the page filters (a year, a store, a channel).
+VAR _yr = SELECTEDVALUE ( 'DimDate'[Year] )
+VAR _yt = IF ( ISBLANK ( _yr ), "All years", FORMAT ( _yr, "0" ) )
+VAR _c0 = FILTER ( ADDCOLUMNS ( VALUES ( 'DimProduct'[CategoryName] ), "@v", [Total Sales] ), [@v] > 0 )
+VAR _tot = SUMX ( _c0, [@v] )
+VAR _c =
+    ADDCOLUMNS (
+        _c0,
+        "@r", VAR _v = [@v] VAR _n = 'DimProduct'[CategoryName] RETURN 1 + COUNTROWS ( FILTER ( _c0, [@v] > _v || ( [@v] = _v && 'DimProduct'[CategoryName] < _n ) ) ),
+        "@s", VAR _v = [@v] VAR _n = 'DimProduct'[CategoryName] RETURN SUMX ( FILTER ( _c0, [@v] > _v || ( [@v] = _v && 'DimProduct'[CategoryName] < _n ) ), [@v] ) + 0
+    )
+VAR _s0 =
+    FILTER (
+        ADDCOLUMNS ( SUMMARIZE ( 'DimProduct', 'DimProduct'[CategoryName], 'DimProduct'[SubCategoryName] ), "@v", [Total Sales] ),
+        [@v] > 0
+    )
+VAR _s =
+    ADDCOLUMNS (
+        _s0,
+        "@j", VAR _k = 'DimProduct'[CategoryName] VAR _v = [@v] VAR _n = 'DimProduct'[SubCategoryName]
+            RETURN 1 + COUNTROWS ( FILTER ( _s0, 'DimProduct'[CategoryName] = _k && ( [@v] > _v || ( [@v] = _v && 'DimProduct'[SubCategoryName] < _n ) ) ) ),
+        "@o", VAR _k = 'DimProduct'[CategoryName] VAR _v = [@v] VAR _n = 'DimProduct'[SubCategoryName]
+            RETURN SUMX ( FILTER ( _s0, 'DimProduct'[CategoryName] = _k && ( [@v] > _v || ( [@v] = _v && 'DimProduct'[SubCategoryName] < _n ) ) ), [@v] ) + 0,
+        "@cs", VAR _k = 'DimProduct'[CategoryName] RETURN MAXX ( FILTER ( _c, 'DimProduct'[CategoryName] = _k ), [@s] ),
+        "@cr", VAR _k = 'DimProduct'[CategoryName] RETURN MAXX ( FILTER ( _c, 'DimProduct'[CategoryName] = _k ), [@r] ),
+        "@cv", VAR _k = 'DimProduct'[CategoryName] RETURN MAXX ( FILTER ( _c, 'DimProduct'[CategoryName] = _k ), [@v] )
+    )
+VAR _pal = "#1F3A5F#2E6BA0#2A9D8F#C9A227#D9822B#8E5B9A#6B7A90#7FA7CF"
+VAR _cx = 400
+VAR _cy = 380
+VAR _top1 = DIVIDE ( MAXX ( FILTER ( _c, [@r] = 1 ), [@v] ), _tot )
+VAR _n1 = MAXX ( FILTER ( _c, [@r] = 1 ), 'DimProduct'[CategoryName] )
+VAR _y0 = _cy - ( MIN ( COUNTROWS ( _c ), 8 ) - 1 ) * 29 - 8
+VAR _inner =
+    CONCATENATEX (
+        _c,
+        VAR _a0 = 2 * PI () * DIVIDE ( [@s], _tot ) + 0.004
+        VAR _a1 = 2 * PI () * DIVIDE ( [@s] + [@v], _tot ) - 0.004
+        VAR _am = ( _a0 + _a1 ) / 2
+        VAR _lg = IF ( _a1 - _a0 > PI (), "1", "0" )
+        RETURN
+            "<path d='" & "M" & FORMAT ( _cx + 150 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 150 * COS ( _a0 ), "0.0", "en-US" ) & " A" & FORMAT ( 150, "0.0", "en-US" ) & "," & FORMAT ( 150, "0.0", "en-US" ) & " 0 " & _lg & " 1 " & FORMAT ( _cx + 150 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 150 * COS ( _a1 ), "0.0", "en-US" ) & " L" & FORMAT ( _cx + 70 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 70 * COS ( _a1 ), "0.0", "en-US" ) & " A" & FORMAT ( 70, "0.0", "en-US" ) & "," & FORMAT ( 70, "0.0", "en-US" ) & " 0 " & _lg & " 0 " & FORMAT ( _cx + 70 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 70 * COS ( _a0 ), "0.0", "en-US" ) & " Z" & "' fill='" & MID ( _pal, MOD ( [@r] - 1, 8 ) * 7 + 1, 7 ) & "'/>"
+            & IF ( _a1 - _a0 >= 0.3,
+                "<text x='" & FORMAT ( _cx + 110 * SIN ( _am ), "0.0", "en-US" ) & "' y='" & FORMAT ( _cy - 110 * COS ( _am ) + 5, "0.0", "en-US" ) & "' text-anchor='middle' font-size='14' font-weight='700' fill='#FFFFFF'>"
+                    & FORMAT ( DIVIDE ( [@v], _tot ), "0%", "en-US" ) & "</text>"
+            ),
+        "",
+        [@r], ASC
+    )
+VAR _outer =
+    CONCATENATEX (
+        _s,
+        VAR _a0 = 2 * PI () * DIVIDE ( [@cs] + [@o], _tot ) + 0.003
+        VAR _a1 = 2 * PI () * DIVIDE ( [@cs] + [@o] + [@v], _tot ) - 0.003
+        VAR _am = ( _a0 + _a1 ) / 2
+        VAR _lg = IF ( _a1 - _a0 > PI (), "1", "0" )
+        RETURN
+            "<path d='" & "M" & FORMAT ( _cx + 226 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 226 * COS ( _a0 ), "0.0", "en-US" ) & " A" & FORMAT ( 226, "0.0", "en-US" ) & "," & FORMAT ( 226, "0.0", "en-US" ) & " 0 " & _lg & " 1 " & FORMAT ( _cx + 226 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 226 * COS ( _a1 ), "0.0", "en-US" ) & " L" & FORMAT ( _cx + 154 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 154 * COS ( _a1 ), "0.0", "en-US" ) & " A" & FORMAT ( 154, "0.0", "en-US" ) & "," & FORMAT ( 154, "0.0", "en-US" ) & " 0 " & _lg & " 0 " & FORMAT ( _cx + 154 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 154 * COS ( _a0 ), "0.0", "en-US" ) & " Z" & "' fill='" & MID ( _pal, MOD ( [@cr] - 1, 8 ) * 7 + 1, 7 )
+                & "' fill-opacity='" & FORMAT ( MAX ( 0.85 - 0.14 * ( [@j] - 1 ), 0.3 ), "0.0", "en-US" ) & "'/>"
+            & IF ( _a1 - _a0 >= 0.26,
+                "<text x='" & FORMAT ( _cx + 236 * SIN ( _am ), "0.0", "en-US" ) & "' y='" & FORMAT ( _cy - 236 * COS ( _am ) + 5, "0.0", "en-US" )
+                    & "' text-anchor='" & IF ( SIN ( _am ) >= 0, "start", "end" ) & "' font-size='13' fill='#374151'>"
+                    & SUBSTITUTE ( 'DimProduct'[SubCategoryName], "&", "&amp;" ) & "</text>"
+            ),
+        "",
+        [@cr], ASC, [@j], ASC
+    )
+VAR _legend =
+    CONCATENATEX (
+        FILTER ( _c, [@r] <= 8 ),
+        VAR _y = _y0 + ( [@r] - 1 ) * 58
+        VAR _k = 'DimProduct'[CategoryName]
+        VAR _topSub = TOPN ( 1, FILTER ( _s, 'DimProduct'[CategoryName] = _k ), [@v], DESC, 'DimProduct'[SubCategoryName], ASC )
+        RETURN
+            "<rect x='830' y='" & ( _y - 13 ) & "' width='14' height='14' rx='3' fill='" & MID ( _pal, MOD ( [@r] - 1, 8 ) * 7 + 1, 7 ) & "'/>"
+            & "<text x='852' y='" & _y & "' font-size='16' font-weight='600' fill='#1F2937'>" & SUBSTITUTE ( 'DimProduct'[CategoryName], "&", "&amp;" ) & "</text>"
+            & "<text x='1160' y='" & _y & "' text-anchor='end' font-size='16' font-weight='700' fill='#1F3A5F'>" & FORMAT ( DIVIDE ( [@v], _tot ), "0%", "en-US" ) & "</text>"
+            & "<text x='852' y='" & ( _y + 21 ) & "' font-size='13' fill='#6B7A90'>Largest: "
+                & SUBSTITUTE ( MAXX ( _topSub, 'DimProduct'[SubCategoryName] ), "&", "&amp;" ) & " · "
+                & FORMAT ( DIVIDE ( MAXX ( _topSub, [@v] ), [@v] ), "0%", "en-US" ) & " of the category</text>",
+        "",
+        [@r], ASC
+    )
+VAR _svg =
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 650' width='1200' height='650' font-family='Segoe UI, sans-serif'>"
+        & "<text x='48' y='48' font-size='26' font-weight='600' fill='#1F3A5F'>Category sunburst · sales by category and subcategory</text>"
+        & "<text x='48' y='80' font-size='16' fill='#6B7A90'>" & _yt & " · " & SUBSTITUTE ( _n1, "&", "&amp;" ) & " is the largest category ("
+            & FORMAT ( _top1, "0%", "en-US" ) & ") · outer ring = subcategories, largest first</text>"
+        & _inner
+        & _outer
+        & "<text x='" & _cx & "' y='" & ( _cy + 2 ) & "' text-anchor='middle' font-size='22' font-weight='700' fill='#1F3A5F'>" & "$" & IF ( _tot >= 1000000, FORMAT ( _tot / 1000000, "0.00", "en-US" ) & "M", FORMAT ( _tot / 1000, "0", "en-US" ) & "K" ) & "</text>"
+        & "<text x='" & _cx & "' y='" & ( _cy + 24 ) & "' text-anchor='middle' font-size='13' fill='#6B7A90'>sales " & _yt & "</text>"
+        & _legend
+        & "</svg>"
+RETURN
+    "data:image/svg+xml;utf8," & SUBSTITUTE ( _svg, "%", "%25" )
+
+SVG Category Sunburst ES =
+-- Category sunburst: inner ring = categories, outer ring = their subcategories, both clockwise from 12 o'clock,
+-- largest first; angle proportional to sales. Responds to the page filters (a year, a store, a channel).
+VAR _yr = SELECTEDVALUE ( 'DimDate'[Year] )
+VAR _yt = IF ( ISBLANK ( _yr ), "Todos los años", FORMAT ( _yr, "0" ) )
+VAR _c0 = FILTER ( ADDCOLUMNS ( VALUES ( 'DimProduct'[CategoryName] ), "@v", [Total Sales] ), [@v] > 0 )
+VAR _tot = SUMX ( _c0, [@v] )
+VAR _c =
+    ADDCOLUMNS (
+        _c0,
+        "@r", VAR _v = [@v] VAR _n = 'DimProduct'[CategoryName] RETURN 1 + COUNTROWS ( FILTER ( _c0, [@v] > _v || ( [@v] = _v && 'DimProduct'[CategoryName] < _n ) ) ),
+        "@s", VAR _v = [@v] VAR _n = 'DimProduct'[CategoryName] RETURN SUMX ( FILTER ( _c0, [@v] > _v || ( [@v] = _v && 'DimProduct'[CategoryName] < _n ) ), [@v] ) + 0
+    )
+VAR _s0 =
+    FILTER (
+        ADDCOLUMNS ( SUMMARIZE ( 'DimProduct', 'DimProduct'[CategoryName], 'DimProduct'[SubCategoryName] ), "@v", [Total Sales] ),
+        [@v] > 0
+    )
+VAR _s =
+    ADDCOLUMNS (
+        _s0,
+        "@j", VAR _k = 'DimProduct'[CategoryName] VAR _v = [@v] VAR _n = 'DimProduct'[SubCategoryName]
+            RETURN 1 + COUNTROWS ( FILTER ( _s0, 'DimProduct'[CategoryName] = _k && ( [@v] > _v || ( [@v] = _v && 'DimProduct'[SubCategoryName] < _n ) ) ) ),
+        "@o", VAR _k = 'DimProduct'[CategoryName] VAR _v = [@v] VAR _n = 'DimProduct'[SubCategoryName]
+            RETURN SUMX ( FILTER ( _s0, 'DimProduct'[CategoryName] = _k && ( [@v] > _v || ( [@v] = _v && 'DimProduct'[SubCategoryName] < _n ) ) ), [@v] ) + 0,
+        "@cs", VAR _k = 'DimProduct'[CategoryName] RETURN MAXX ( FILTER ( _c, 'DimProduct'[CategoryName] = _k ), [@s] ),
+        "@cr", VAR _k = 'DimProduct'[CategoryName] RETURN MAXX ( FILTER ( _c, 'DimProduct'[CategoryName] = _k ), [@r] ),
+        "@cv", VAR _k = 'DimProduct'[CategoryName] RETURN MAXX ( FILTER ( _c, 'DimProduct'[CategoryName] = _k ), [@v] )
+    )
+VAR _pal = "#1F3A5F#2E6BA0#2A9D8F#C9A227#D9822B#8E5B9A#6B7A90#7FA7CF"
+VAR _cx = 400
+VAR _cy = 380
+VAR _top1 = DIVIDE ( MAXX ( FILTER ( _c, [@r] = 1 ), [@v] ), _tot )
+VAR _n1 = MAXX ( FILTER ( _c, [@r] = 1 ), 'DimProduct'[CategoryName] )
+VAR _y0 = _cy - ( MIN ( COUNTROWS ( _c ), 8 ) - 1 ) * 29 - 8
+VAR _inner =
+    CONCATENATEX (
+        _c,
+        VAR _a0 = 2 * PI () * DIVIDE ( [@s], _tot ) + 0.004
+        VAR _a1 = 2 * PI () * DIVIDE ( [@s] + [@v], _tot ) - 0.004
+        VAR _am = ( _a0 + _a1 ) / 2
+        VAR _lg = IF ( _a1 - _a0 > PI (), "1", "0" )
+        RETURN
+            "<path d='" & "M" & FORMAT ( _cx + 150 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 150 * COS ( _a0 ), "0.0", "en-US" ) & " A" & FORMAT ( 150, "0.0", "en-US" ) & "," & FORMAT ( 150, "0.0", "en-US" ) & " 0 " & _lg & " 1 " & FORMAT ( _cx + 150 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 150 * COS ( _a1 ), "0.0", "en-US" ) & " L" & FORMAT ( _cx + 70 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 70 * COS ( _a1 ), "0.0", "en-US" ) & " A" & FORMAT ( 70, "0.0", "en-US" ) & "," & FORMAT ( 70, "0.0", "en-US" ) & " 0 " & _lg & " 0 " & FORMAT ( _cx + 70 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 70 * COS ( _a0 ), "0.0", "en-US" ) & " Z" & "' fill='" & MID ( _pal, MOD ( [@r] - 1, 8 ) * 7 + 1, 7 ) & "'/>"
+            & IF ( _a1 - _a0 >= 0.3,
+                "<text x='" & FORMAT ( _cx + 110 * SIN ( _am ), "0.0", "en-US" ) & "' y='" & FORMAT ( _cy - 110 * COS ( _am ) + 5, "0.0", "en-US" ) & "' text-anchor='middle' font-size='14' font-weight='700' fill='#FFFFFF'>"
+                    & FORMAT ( DIVIDE ( [@v], _tot ), "0%", "es-CO" ) & "</text>"
+            ),
+        "",
+        [@r], ASC
+    )
+VAR _outer =
+    CONCATENATEX (
+        _s,
+        VAR _a0 = 2 * PI () * DIVIDE ( [@cs] + [@o], _tot ) + 0.003
+        VAR _a1 = 2 * PI () * DIVIDE ( [@cs] + [@o] + [@v], _tot ) - 0.003
+        VAR _am = ( _a0 + _a1 ) / 2
+        VAR _lg = IF ( _a1 - _a0 > PI (), "1", "0" )
+        RETURN
+            "<path d='" & "M" & FORMAT ( _cx + 226 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 226 * COS ( _a0 ), "0.0", "en-US" ) & " A" & FORMAT ( 226, "0.0", "en-US" ) & "," & FORMAT ( 226, "0.0", "en-US" ) & " 0 " & _lg & " 1 " & FORMAT ( _cx + 226 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 226 * COS ( _a1 ), "0.0", "en-US" ) & " L" & FORMAT ( _cx + 154 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 154 * COS ( _a1 ), "0.0", "en-US" ) & " A" & FORMAT ( 154, "0.0", "en-US" ) & "," & FORMAT ( 154, "0.0", "en-US" ) & " 0 " & _lg & " 0 " & FORMAT ( _cx + 154 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - 154 * COS ( _a0 ), "0.0", "en-US" ) & " Z" & "' fill='" & MID ( _pal, MOD ( [@cr] - 1, 8 ) * 7 + 1, 7 )
+                & "' fill-opacity='" & FORMAT ( MAX ( 0.85 - 0.14 * ( [@j] - 1 ), 0.3 ), "0.0", "en-US" ) & "'/>"
+            & IF ( _a1 - _a0 >= 0.26,
+                "<text x='" & FORMAT ( _cx + 236 * SIN ( _am ), "0.0", "en-US" ) & "' y='" & FORMAT ( _cy - 236 * COS ( _am ) + 5, "0.0", "en-US" )
+                    & "' text-anchor='" & IF ( SIN ( _am ) >= 0, "start", "end" ) & "' font-size='13' fill='#374151'>"
+                    & SUBSTITUTE ( 'DimProduct'[SubCategoryName], "&", "&amp;" ) & "</text>"
+            ),
+        "",
+        [@cr], ASC, [@j], ASC
+    )
+VAR _legend =
+    CONCATENATEX (
+        FILTER ( _c, [@r] <= 8 ),
+        VAR _y = _y0 + ( [@r] - 1 ) * 58
+        VAR _k = 'DimProduct'[CategoryName]
+        VAR _topSub = TOPN ( 1, FILTER ( _s, 'DimProduct'[CategoryName] = _k ), [@v], DESC, 'DimProduct'[SubCategoryName], ASC )
+        RETURN
+            "<rect x='830' y='" & ( _y - 13 ) & "' width='14' height='14' rx='3' fill='" & MID ( _pal, MOD ( [@r] - 1, 8 ) * 7 + 1, 7 ) & "'/>"
+            & "<text x='852' y='" & _y & "' font-size='16' font-weight='600' fill='#1F2937'>" & SUBSTITUTE ( 'DimProduct'[CategoryName], "&", "&amp;" ) & "</text>"
+            & "<text x='1160' y='" & _y & "' text-anchor='end' font-size='16' font-weight='700' fill='#1F3A5F'>" & FORMAT ( DIVIDE ( [@v], _tot ), "0%", "es-CO" ) & "</text>"
+            & "<text x='852' y='" & ( _y + 21 ) & "' font-size='13' fill='#6B7A90'>Mayor: "
+                & SUBSTITUTE ( MAXX ( _topSub, 'DimProduct'[SubCategoryName] ), "&", "&amp;" ) & " · "
+                & FORMAT ( DIVIDE ( MAXX ( _topSub, [@v] ), [@v] ), "0%", "es-CO" ) & " de la categoría</text>",
+        "",
+        [@r], ASC
+    )
+VAR _svg =
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 650' width='1200' height='650' font-family='Segoe UI, sans-serif'>"
+        & "<text x='48' y='48' font-size='26' font-weight='600' fill='#1F3A5F'>Sol de categorías · ventas por categoría y subcategoría</text>"
+        & "<text x='48' y='80' font-size='16' fill='#6B7A90'>" & _yt & " · " & SUBSTITUTE ( _n1, "&", "&amp;" ) & " es la mayor categoría ("
+            & FORMAT ( _top1, "0%", "es-CO" ) & ") · anillo exterior = subcategorías, de mayor a menor</text>"
+        & _inner
+        & _outer
+        & "<text x='" & _cx & "' y='" & ( _cy + 2 ) & "' text-anchor='middle' font-size='22' font-weight='700' fill='#1F3A5F'>" & "$" & IF ( _tot >= 1000000, FORMAT ( _tot / 1000000, "0.00", "es-CO" ) & " M", FORMAT ( _tot / 1000, "0", "es-CO" ) & " K" ) & "</text>"
+        & "<text x='" & _cx & "' y='" & ( _cy + 24 ) & "' text-anchor='middle' font-size='13' fill='#6B7A90'>ventas " & _yt & "</text>"
+        & _legend
+        & "</svg>"
+RETURN
+    "data:image/svg+xml;utf8," & SUBSTITUTE ( _svg, "%", "%25" )

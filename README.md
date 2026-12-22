@@ -32,6 +32,7 @@ Haz clic en una imagen para abrir su carpeta: README, medida DAX y PBIP.
 <table>
 <tr><td align="center" width="50%"><a href="Barras_Ranking/"><img src="Barras_Ranking/card.png" width="100%" alt="Barras de ranking"></a><br><b><a href="Barras_Ranking/">Barras de ranking</a></b></td><td align="center" width="50%"><a href="Pendiente_Anual/"><img src="Pendiente_Anual/card.png" width="100%" alt="Pendiente anual"></a><br><b><a href="Pendiente_Anual/">Pendiente anual</a></b></td></tr>
 <tr><td align="center" width="50%"><a href="Pictograma_Unidades/"><img src="Pictograma_Unidades/card.png" width="100%" alt="Pictograma de unidades"></a><br><b><a href="Pictograma_Unidades/">Pictograma de unidades</a></b></td><td align="center" width="50%"><a href="Estrellas_Valoracion/"><img src="Estrellas_Valoracion/card.png" width="100%" alt="Estrellas de valoración"></a><br><b><a href="Estrellas_Valoracion/">Estrellas de valoración</a></b></td></tr>
+<tr><td align="center" width="50%"><a href="Rosa_Estacionalidad/"><img src="Rosa_Estacionalidad/card.png" width="100%" alt="Rosa de estacionalidad"></a><br><b><a href="Rosa_Estacionalidad/">Rosa de estacionalidad</a></b></td><td align="center" width="50%"><a href="Sol_Categorias/"><img src="Sol_Categorias/card.png" width="100%" alt="Sol de categorías"></a><br><b><a href="Sol_Categorias/">Sol de categorías</a></b></td></tr>
 </table>
 
 **Did this help you?** Tell me what worked and what did not: [open an issue](https://github.com/CSalcedoDataBI/PowerBI-SVG/issues/new/choose). Spanish is welcome too.
