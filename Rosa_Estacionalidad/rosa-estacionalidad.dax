@@ -1,0 +1,181 @@
+-- SVG measures for Power BI: set the data category to Image URL and show one in an Image visual (Format > Image > Select from data).
+-- Uses the Contoso-Retail master: DimDate and DimProduct columns, [Total Sales] and [Sales PY].
+-- The ES twin is the same drawing with Spanish text and numbers formatted for es-CO; SVG attributes always use en-US.
+
+SVG Seasonality Rose =
+-- Seasonality rose: one petal per month of the selected year, petal area proportional to its sales.
+-- Dashed arc = the same month a year earlier; dotted circle = the monthly average. Needs one year in context.
+-- Polarity: 1 = higher is better (sales). Set -1 for a measure where lower is better (costs, returns).
+VAR _polarity = 1
+VAR _yr = SELECTEDVALUE ( 'DimDate'[Year] )
+VAR _m =
+    ADDCOLUMNS (
+        GENERATESERIES ( 1, 12, 1 ),
+        "@c", VAR _k = [Value] RETURN CALCULATE ( [Total Sales], 'DimDate'[Month] = _k ),
+        "@p", VAR _k = [Value] RETURN CALCULATE ( [Sales PY], 'DimDate'[Month] = _k )
+    )
+VAR _tot = SUMX ( _m, [@c] )
+VAR _totPY = SUMX ( _m, [@p] )
+VAR _max = MAXX ( _m, MAX ( [@c], [@p] ) )
+VAR _hi = MAXX ( TOPN ( 1, _m, [@c], DESC, [Value], ASC ), [Value] )
+VAR _lo = MAXX ( TOPN ( 1, FILTER ( _m, [@c] > 0 ), [@c], ASC, [Value], ASC ), [Value] )
+VAR _hiV = SUMX ( FILTER ( _m, [Value] = _hi ), [@c] )
+VAR _hiPY = SUMX ( FILTER ( _m, [Value] = _hi ), [@p] )
+VAR _loV = SUMX ( FILTER ( _m, [Value] = _lo ), [@c] )
+VAR _h2 = DIVIDE ( SUMX ( FILTER ( _m, [Value] >= 7 ), [@c] ), _tot )
+VAR _dHi = DIVIDE ( _hiV - _hiPY, _hiPY )
+VAR _dYr = DIVIDE ( _tot - _totPY, _totPY )
+VAR _short = "JanFebMarAprMayJunJulAugSepOctNovDec"
+VAR _hiName = FORMAT ( DATE ( 2000, _hi, 1 ), "mmmm", "en-US" )
+VAR _loName = FORMAT ( DATE ( 2000, _lo, 1 ), "mmmm", "en-US" )
+VAR _cx = 340
+VAR _cy = 372
+VAR _r0 = 44
+VAR _R = 236
+VAR _k2 = DIVIDE ( _R * _R - _r0 * _r0, _max )
+VAR _avg = DIVIDE ( _tot, 12 )
+VAR _rAvg = SQRT ( _r0 * _r0 + _k2 * _avg )
+VAR _petals =
+    CONCATENATEX (
+        _m,
+        VAR _a0 = ( [Value] - 1 ) * PI () / 6 + 0.015
+        VAR _a1 = [Value] * PI () / 6 - 0.015
+        VAR _am = ( [Value] - 0.5 ) * PI () / 6
+        VAR _rc = SQRT ( _r0 * _r0 + _k2 * MAX ( [@c], 0 ) )
+        VAR _rp = SQRT ( _r0 * _r0 + _k2 * MAX ( [@p], 0 ) )
+        VAR _isHi = [Value] = _hi
+        RETURN
+            IF ( [@c] > 0,
+                "<path d='" & "M" & FORMAT ( _cx + _rc * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _rc * COS ( _a0 ), "0.0", "en-US" ) & " A" & FORMAT ( _rc, "0.0", "en-US" ) & "," & FORMAT ( _rc, "0.0", "en-US" ) & " 0 " & "0" & " 1 " & FORMAT ( _cx + _rc * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _rc * COS ( _a1 ), "0.0", "en-US" ) & " L" & FORMAT ( _cx + _r0 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _r0 * COS ( _a1 ), "0.0", "en-US" ) & " A" & FORMAT ( _r0, "0.0", "en-US" ) & "," & FORMAT ( _r0, "0.0", "en-US" ) & " 0 " & "0" & " 0 " & FORMAT ( _cx + _r0 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _r0 * COS ( _a0 ), "0.0", "en-US" ) & " Z" & "' fill='" & IF ( _isHi, "url(#gb)", IF ( [@c] >= _avg, "#7395C0", "#C7D4E8" ) ) & "'/>"
+            )
+            & IF ( [@p] > 0,
+                "<path d='" & "M" & FORMAT ( _cx + _rp * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _rp * COS ( _a0 ), "0.0", "en-US" ) & " A" & FORMAT ( _rp, "0.0", "en-US" ) & "," & FORMAT ( _rp, "0.0", "en-US" ) & " 0 0 1 " & FORMAT ( _cx + _rp * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _rp * COS ( _a1 ), "0.0", "en-US" ) & "' fill='none' stroke='#1F3A5F' stroke-width='1.6' stroke-dasharray='5 4' stroke-opacity='0.75'/>"
+            )
+            & "<text x='" & FORMAT ( _cx + ( _R + 26 ) * SIN ( _am ), "0.0", "en-US" ) & "' y='" & FORMAT ( _cy - ( _R + 26 ) * COS ( _am ) + 5, "0.0", "en-US" ) & "' text-anchor='middle' font-size='15'"
+            & IF ( _isHi, " font-weight='700' fill='#1F3A5F'", " fill='#4B5563'" ) & ">" & MID ( _short, ( [Value] - 1 ) * 3 + 1, 3 ) & "</text>",
+        "",
+        [Value], ASC
+    )
+VAR _svg =
+    IF (
+        ISBLANK ( _yr ) || ISBLANK ( _tot ),
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 650' width='1200' height='650' font-family='Segoe UI, sans-serif'>"
+            & "<text x='48' y='48' font-size='26' font-weight='600' fill='#1F3A5F'>Seasonality rose · sales by month</text>"
+            & "<text x='48' y='80' font-size='16' fill='#6B7A90'>Pick one year to see its seasonality</text></svg>",
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 650' width='1200' height='650' font-family='Segoe UI, sans-serif'>"
+            & "<defs><linearGradient id='gb' x1='0' x2='1' y1='0' y2='1'><stop offset='0' stop-color='#1F3A5F'/><stop offset='1' stop-color='#2E6BA0'/></linearGradient></defs>"
+            & "<text x='48' y='48' font-size='26' font-weight='600' fill='#1F3A5F'>Seasonality rose · sales by month</text>"
+            & "<text x='48' y='80' font-size='16' fill='#6B7A90'>" & _yr & " · the peak is " & _hiName & " (" & FORMAT ( DIVIDE ( _hiV, _tot ), "0%", "en-US" ) & " of the year) · dashed arc = " & ( _yr - 1 ) & "</text>"
+            & _petals
+            & "<circle cx='" & _cx & "' cy='" & _cy & "' r='" & FORMAT ( _rAvg, "0.0", "en-US" ) & "' fill='none' stroke='#374151' stroke-width='1.2' stroke-dasharray='1 5' stroke-linecap='round'/>"
+            & "<circle cx='" & _cx & "' cy='" & _cy & "' r='" & ( _r0 - 4 ) & "' fill='#EEF2F7'/>"
+            & "<text x='" & _cx & "' y='" & ( _cy + 6 ) & "' text-anchor='middle' font-size='17' font-weight='700' fill='#1F3A5F'>" & _yr & "</text>"
+            & "<text x='720' y='150' font-size='13' font-weight='600' letter-spacing='1' fill='#6B7A90'>PEAK MONTH</text>"
+            & "<text x='720' y='190' font-size='32' font-weight='700' fill='#1F3A5F'>" & _hiName & "</text>"
+            & "<text x='720' y='224' font-size='19' font-weight='600' fill='#1F3A5F'>" & "$" & IF ( _hiV >= 1000000, FORMAT ( _hiV / 1000000, "0.00", "en-US" ) & "M", FORMAT ( _hiV / 1000, "0", "en-US" ) & "K" ) & " · " & FORMAT ( DIVIDE ( _hiV, _tot ), "0%", "en-US" ) & " of the year</text>"
+            & "<text x='720' y='254' font-size='16' font-weight='600'>" & "<tspan fill='" & IF ( _dHi * _polarity >= 0, "#1E7F4F", "#B42318" ) & "'>" & IF ( _dHi >= 0, "▲ +", "▼ " ) & FORMAT ( _dHi, "0.0%", "en-US" ) & "</tspan>" & "<tspan fill='#6B7A90' font-weight='400'> vs " & MID ( _short, ( _hi - 1 ) * 3 + 1, 3 ) & " " & ( _yr - 1 ) & "</tspan></text>"
+            & "<line x1='720' y1='282' x2='1150' y2='282' stroke='#E5E7EB'/>"
+            & "<text x='720' y='318' font-size='13' font-weight='600' letter-spacing='1' fill='#6B7A90'>WEAKEST MONTH</text>"
+            & "<text x='720' y='346' font-size='19' font-weight='600' fill='#1F3A5F'>" & _loName & " · " & "$" & IF ( _loV >= 1000000, FORMAT ( _loV / 1000000, "0.00", "en-US" ) & "M", FORMAT ( _loV / 1000, "0", "en-US" ) & "K" ) & "</text>"
+            & "<text x='720' y='390' font-size='13' font-weight='600' letter-spacing='1' fill='#6B7A90'>SECOND HALF</text>"
+            & "<text x='720' y='418' font-size='19' font-weight='600' fill='#1F3A5F'>" & FORMAT ( _h2, "0%", "en-US" ) & " of sales</text>"
+            & "<text x='720' y='462' font-size='13' font-weight='600' letter-spacing='1' fill='#6B7A90'>YEAR VS " & ( _yr - 1 ) & "</text>"
+            & "<text x='720' y='490' font-size='19' font-weight='600'>" & "<tspan fill='" & IF ( _dYr * _polarity >= 0, "#1E7F4F", "#B42318" ) & "'>" & IF ( _dYr >= 0, "▲ +", "▼ " ) & FORMAT ( _dYr, "0.0%", "en-US" ) & "</tspan>" & "<tspan fill='#1F3A5F'> · " & "$" & IF ( _tot >= 1000000, FORMAT ( _tot / 1000000, "0.00", "en-US" ) & "M", FORMAT ( _tot / 1000, "0", "en-US" ) & "K" ) & "</tspan></text>"
+            & "<rect x='720' y='522' width='22' height='14' rx='3' fill='#7395C0'/><text x='750' y='534' font-size='14' fill='#374151'>Above the average</text>"
+            & "<rect x='940' y='522' width='22' height='14' rx='3' fill='#C7D4E8'/><text x='970' y='534' font-size='14' fill='#374151'>Below the average</text>"
+            & "<line x1='720' y1='561' x2='742' y2='561' stroke='#1F3A5F' stroke-width='1.6' stroke-dasharray='5 4'/><text x='750' y='566' font-size='14' fill='#374151'>" & ( _yr - 1 ) & "</text>"
+            & "<line x1='940' y1='561' x2='962' y2='561' stroke='#374151' stroke-width='1.2' stroke-dasharray='1 5' stroke-linecap='round'/><text x='970' y='566' font-size='14' fill='#374151'>Monthly average</text>"
+            & "<text x='720' y='604' font-size='13' fill='#6B7A90'>Petal area is proportional to the month's sales</text>"
+            & "</svg>"
+    )
+RETURN
+    "data:image/svg+xml;utf8," & SUBSTITUTE ( _svg, "%", "%25" )
+
+SVG Seasonality Rose ES =
+-- Seasonality rose: one petal per month of the selected year, petal area proportional to its sales.
+-- Dashed arc = the same month a year earlier; dotted circle = the monthly average. Needs one year in context.
+-- Polarity: 1 = higher is better (sales). Set -1 for a measure where lower is better (costs, returns).
+VAR _polarity = 1
+VAR _yr = SELECTEDVALUE ( 'DimDate'[Year] )
+VAR _m =
+    ADDCOLUMNS (
+        GENERATESERIES ( 1, 12, 1 ),
+        "@c", VAR _k = [Value] RETURN CALCULATE ( [Total Sales], 'DimDate'[Month] = _k ),
+        "@p", VAR _k = [Value] RETURN CALCULATE ( [Sales PY], 'DimDate'[Month] = _k )
+    )
+VAR _tot = SUMX ( _m, [@c] )
+VAR _totPY = SUMX ( _m, [@p] )
+VAR _max = MAXX ( _m, MAX ( [@c], [@p] ) )
+VAR _hi = MAXX ( TOPN ( 1, _m, [@c], DESC, [Value], ASC ), [Value] )
+VAR _lo = MAXX ( TOPN ( 1, FILTER ( _m, [@c] > 0 ), [@c], ASC, [Value], ASC ), [Value] )
+VAR _hiV = SUMX ( FILTER ( _m, [Value] = _hi ), [@c] )
+VAR _hiPY = SUMX ( FILTER ( _m, [Value] = _hi ), [@p] )
+VAR _loV = SUMX ( FILTER ( _m, [Value] = _lo ), [@c] )
+VAR _h2 = DIVIDE ( SUMX ( FILTER ( _m, [Value] >= 7 ), [@c] ), _tot )
+VAR _dHi = DIVIDE ( _hiV - _hiPY, _hiPY )
+VAR _dYr = DIVIDE ( _tot - _totPY, _totPY )
+VAR _short = "EneFebMarAbrMayJunJulAgoSepOctNovDic"
+VAR _hiName = VAR _n = FORMAT ( DATE ( 2000, _hi, 1 ), "mmmm", "es-CO" ) RETURN UPPER ( LEFT ( _n, 1 ) ) & MID ( _n, 2, 20 )
+VAR _loName = VAR _n = FORMAT ( DATE ( 2000, _lo, 1 ), "mmmm", "es-CO" ) RETURN UPPER ( LEFT ( _n, 1 ) ) & MID ( _n, 2, 20 )
+VAR _cx = 340
+VAR _cy = 372
+VAR _r0 = 44
+VAR _R = 236
+VAR _k2 = DIVIDE ( _R * _R - _r0 * _r0, _max )
+VAR _avg = DIVIDE ( _tot, 12 )
+VAR _rAvg = SQRT ( _r0 * _r0 + _k2 * _avg )
+VAR _petals =
+    CONCATENATEX (
+        _m,
+        VAR _a0 = ( [Value] - 1 ) * PI () / 6 + 0.015
+        VAR _a1 = [Value] * PI () / 6 - 0.015
+        VAR _am = ( [Value] - 0.5 ) * PI () / 6
+        VAR _rc = SQRT ( _r0 * _r0 + _k2 * MAX ( [@c], 0 ) )
+        VAR _rp = SQRT ( _r0 * _r0 + _k2 * MAX ( [@p], 0 ) )
+        VAR _isHi = [Value] = _hi
+        RETURN
+            IF ( [@c] > 0,
+                "<path d='" & "M" & FORMAT ( _cx + _rc * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _rc * COS ( _a0 ), "0.0", "en-US" ) & " A" & FORMAT ( _rc, "0.0", "en-US" ) & "," & FORMAT ( _rc, "0.0", "en-US" ) & " 0 " & "0" & " 1 " & FORMAT ( _cx + _rc * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _rc * COS ( _a1 ), "0.0", "en-US" ) & " L" & FORMAT ( _cx + _r0 * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _r0 * COS ( _a1 ), "0.0", "en-US" ) & " A" & FORMAT ( _r0, "0.0", "en-US" ) & "," & FORMAT ( _r0, "0.0", "en-US" ) & " 0 " & "0" & " 0 " & FORMAT ( _cx + _r0 * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _r0 * COS ( _a0 ), "0.0", "en-US" ) & " Z" & "' fill='" & IF ( _isHi, "url(#gb)", IF ( [@c] >= _avg, "#7395C0", "#C7D4E8" ) ) & "'/>"
+            )
+            & IF ( [@p] > 0,
+                "<path d='" & "M" & FORMAT ( _cx + _rp * SIN ( _a0 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _rp * COS ( _a0 ), "0.0", "en-US" ) & " A" & FORMAT ( _rp, "0.0", "en-US" ) & "," & FORMAT ( _rp, "0.0", "en-US" ) & " 0 0 1 " & FORMAT ( _cx + _rp * SIN ( _a1 ), "0.0", "en-US" ) & "," & FORMAT ( _cy - _rp * COS ( _a1 ), "0.0", "en-US" ) & "' fill='none' stroke='#1F3A5F' stroke-width='1.6' stroke-dasharray='5 4' stroke-opacity='0.75'/>"
+            )
+            & "<text x='" & FORMAT ( _cx + ( _R + 26 ) * SIN ( _am ), "0.0", "en-US" ) & "' y='" & FORMAT ( _cy - ( _R + 26 ) * COS ( _am ) + 5, "0.0", "en-US" ) & "' text-anchor='middle' font-size='15'"
+            & IF ( _isHi, " font-weight='700' fill='#1F3A5F'", " fill='#4B5563'" ) & ">" & MID ( _short, ( [Value] - 1 ) * 3 + 1, 3 ) & "</text>",
+        "",
+        [Value], ASC
+    )
+VAR _svg =
+    IF (
+        ISBLANK ( _yr ) || ISBLANK ( _tot ),
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 650' width='1200' height='650' font-family='Segoe UI, sans-serif'>"
+            & "<text x='48' y='48' font-size='26' font-weight='600' fill='#1F3A5F'>Rosa de estacionalidad · ventas por mes</text>"
+            & "<text x='48' y='80' font-size='16' fill='#6B7A90'>Elige un año para ver su estacionalidad</text></svg>",
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 650' width='1200' height='650' font-family='Segoe UI, sans-serif'>"
+            & "<defs><linearGradient id='gb' x1='0' x2='1' y1='0' y2='1'><stop offset='0' stop-color='#1F3A5F'/><stop offset='1' stop-color='#2E6BA0'/></linearGradient></defs>"
+            & "<text x='48' y='48' font-size='26' font-weight='600' fill='#1F3A5F'>Rosa de estacionalidad · ventas por mes</text>"
+            & "<text x='48' y='80' font-size='16' fill='#6B7A90'>" & _yr & " · el pico es " & LOWER ( _hiName ) & " (" & FORMAT ( DIVIDE ( _hiV, _tot ), "0%", "es-CO" ) & " del año) · arco punteado = " & ( _yr - 1 ) & "</text>"
+            & _petals
+            & "<circle cx='" & _cx & "' cy='" & _cy & "' r='" & FORMAT ( _rAvg, "0.0", "en-US" ) & "' fill='none' stroke='#374151' stroke-width='1.2' stroke-dasharray='1 5' stroke-linecap='round'/>"
+            & "<circle cx='" & _cx & "' cy='" & _cy & "' r='" & ( _r0 - 4 ) & "' fill='#EEF2F7'/>"
+            & "<text x='" & _cx & "' y='" & ( _cy + 6 ) & "' text-anchor='middle' font-size='17' font-weight='700' fill='#1F3A5F'>" & _yr & "</text>"
+            & "<text x='720' y='150' font-size='13' font-weight='600' letter-spacing='1' fill='#6B7A90'>MES PICO</text>"
+            & "<text x='720' y='190' font-size='32' font-weight='700' fill='#1F3A5F'>" & _hiName & "</text>"
+            & "<text x='720' y='224' font-size='19' font-weight='600' fill='#1F3A5F'>" & "$" & IF ( _hiV >= 1000000, FORMAT ( _hiV / 1000000, "0.00", "es-CO" ) & " M", FORMAT ( _hiV / 1000, "0", "es-CO" ) & " K" ) & " · " & FORMAT ( DIVIDE ( _hiV, _tot ), "0%", "es-CO" ) & " del año</text>"
+            & "<text x='720' y='254' font-size='16' font-weight='600'>" & "<tspan fill='" & IF ( _dHi * _polarity >= 0, "#1E7F4F", "#B42318" ) & "'>" & IF ( _dHi >= 0, "▲ +", "▼ " ) & FORMAT ( _dHi, "0.0%", "es-CO" ) & "</tspan>" & "<tspan fill='#6B7A90' font-weight='400'> vs " & MID ( _short, ( _hi - 1 ) * 3 + 1, 3 ) & " " & ( _yr - 1 ) & "</tspan></text>"
+            & "<line x1='720' y1='282' x2='1150' y2='282' stroke='#E5E7EB'/>"
+            & "<text x='720' y='318' font-size='13' font-weight='600' letter-spacing='1' fill='#6B7A90'>MES MÁS FLOJO</text>"
+            & "<text x='720' y='346' font-size='19' font-weight='600' fill='#1F3A5F'>" & _loName & " · " & "$" & IF ( _loV >= 1000000, FORMAT ( _loV / 1000000, "0.00", "es-CO" ) & " M", FORMAT ( _loV / 1000, "0", "es-CO" ) & " K" ) & "</text>"
+            & "<text x='720' y='390' font-size='13' font-weight='600' letter-spacing='1' fill='#6B7A90'>SEGUNDO SEMESTRE</text>"
+            & "<text x='720' y='418' font-size='19' font-weight='600' fill='#1F3A5F'>" & FORMAT ( _h2, "0%", "es-CO" ) & " de las ventas</text>"
+            & "<text x='720' y='462' font-size='13' font-weight='600' letter-spacing='1' fill='#6B7A90'>AÑO FRENTE A " & ( _yr - 1 ) & "</text>"
+            & "<text x='720' y='490' font-size='19' font-weight='600'>" & "<tspan fill='" & IF ( _dYr * _polarity >= 0, "#1E7F4F", "#B42318" ) & "'>" & IF ( _dYr >= 0, "▲ +", "▼ " ) & FORMAT ( _dYr, "0.0%", "es-CO" ) & "</tspan>" & "<tspan fill='#1F3A5F'> · " & "$" & IF ( _tot >= 1000000, FORMAT ( _tot / 1000000, "0.00", "es-CO" ) & " M", FORMAT ( _tot / 1000, "0", "es-CO" ) & " K" ) & "</tspan></text>"
+            & "<rect x='720' y='522' width='22' height='14' rx='3' fill='#7395C0'/><text x='750' y='534' font-size='14' fill='#374151'>Por encima de la media</text>"
+            & "<rect x='940' y='522' width='22' height='14' rx='3' fill='#C7D4E8'/><text x='970' y='534' font-size='14' fill='#374151'>Por debajo de la media</text>"
+            & "<line x1='720' y1='561' x2='742' y2='561' stroke='#1F3A5F' stroke-width='1.6' stroke-dasharray='5 4'/><text x='750' y='566' font-size='14' fill='#374151'>" & ( _yr - 1 ) & "</text>"
+            & "<line x1='940' y1='561' x2='962' y2='561' stroke='#374151' stroke-width='1.2' stroke-dasharray='1 5' stroke-linecap='round'/><text x='970' y='566' font-size='14' fill='#374151'>Media mensual</text>"
+            & "<text x='720' y='604' font-size='13' fill='#6B7A90'>El área de cada pétalo es proporcional a la venta del mes</text>"
+            & "</svg>"
+    )
+RETURN
+    "data:image/svg+xml;utf8," & SUBSTITUTE ( _svg, "%", "%25" )
