@@ -34,6 +34,8 @@ Haz clic en una imagen para abrir su carpeta: README, medida DAX y PBIP.
 <tr><td align="center" width="50%"><a href="Pictograma_Unidades/"><img src="Pictograma_Unidades/card.png" width="100%" alt="Pictograma de unidades"></a><br><b><a href="Pictograma_Unidades/">Pictograma de unidades</a></b></td><td align="center" width="50%"><a href="Estrellas_Valoracion/"><img src="Estrellas_Valoracion/card.png" width="100%" alt="Estrellas de valoración"></a><br><b><a href="Estrellas_Valoracion/">Estrellas de valoración</a></b></td></tr>
 </table>
 
+**Did this help you?** Tell me what worked and what did not: [open an issue](https://github.com/CSalcedoDataBI/PowerBI-SVG/issues/new/choose). Spanish is welcome too.
+
 ## Licencia
 
 MIT. Úsalo, cámbialo y compártelo; se agradece la mención.
